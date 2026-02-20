@@ -1,0 +1,15 @@
+{
+  "name": "gym-hr-api",
+  "version": "1.0.0",
+  "description": "Gym Heart Rate Monitoring API",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "socket.io": "^4.6.1",
+    "mqtt": "^5.3.5",
+    "cors": "^2.8.5"
+  }
+}

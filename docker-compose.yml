@@ -1,0 +1,40 @@
+version: "3.8"
+
+services:
+  mqtt:
+    image: eclipse-mosquitto:2
+    container_name: gym-mqtt
+    ports:
+      - "1883:1883"
+      - "9001:9001"
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf
+    networks:
+      - gym-network
+
+  api:
+    build: ./api
+    container_name: gym-api
+    ports:
+      - "3001:3001"
+    environment:
+      - MQTT_BROKER=mqtt://mqtt:1883
+      - PORT=3001
+    depends_on:
+      - mqtt
+    networks:
+      - gym-network
+
+  web:
+    build: ./web
+    container_name: gym-web
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+    networks:
+      - gym-network
+
+networks:
+  gym-network:
+    driver: bridge
