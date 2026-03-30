@@ -12,6 +12,24 @@ services:
     networks:
       - gym-network
 
+  influxdb:
+    image: influxdb:2.7-alpine
+    container_name: gym-influxdb
+    ports:
+      - "8086:8086"
+    environment:
+      - DOCKER_INFLUXDB_INIT_MODE=setup
+      - DOCKER_INFLUXDB_INIT_USERNAME=admin
+      - DOCKER_INFLUXDB_INIT_PASSWORD=adminpassword
+      - DOCKER_INFLUXDB_INIT_ORG=gym
+      - DOCKER_INFLUXDB_INIT_BUCKET=heart_rate
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=my-super-secret-auth-token
+    volumes:
+      - influxdb-data:/var/lib/influxdb2
+      - influxdb-config:/etc/influxdb2
+    networks:
+      - gym-network
+
   api:
     build: ./api
     container_name: gym-api
@@ -20,8 +38,13 @@ services:
     environment:
       - MQTT_BROKER=mqtt://mqtt:1883
       - PORT=3001
+      - INFLUXDB_URL=http://influxdb:8086
+      - INFLUXDB_TOKEN=my-super-secret-auth-token
+      - INFLUXDB_ORG=gym
+      - INFLUXDB_BUCKET=heart_rate
     depends_on:
       - mqtt
+      - influxdb
     networks:
       - gym-network
 
@@ -34,6 +57,10 @@ services:
       - api
     networks:
       - gym-network
+
+volumes:
+  influxdb-data:
+  influxdb-config:
 
 networks:
   gym-network:

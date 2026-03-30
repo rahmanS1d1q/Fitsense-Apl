@@ -1,167 +1,227 @@
-# 💪 Gym Heart Rate Monitor
+# 💪 FitSense - Gym Heart Rate Monitor
 
-Demo web monitoring heart rate real-time untuk gym menggunakan sensor Coospo BLE, MQTT, dan Docker.
+Real-time heart rate monitoring & workout tracking untuk gym menggunakan sensor Coospo BLE, MQTT, InfluxDB, dan Docker.
+
+---
+
+## 📋 Requirements
+
+### Hardware
+
+| Item                 | Keterangan               |
+| -------------------- | ------------------------ |
+| Coospo BLE HR Sensor | H6 / H808S / HW706       |
+| Bluetooth Adapter    | Built-in atau USB dongle |
+| PC / Laptop          | Windows 10/11            |
+
+### Software
+
+| Software       | Versi  | Download                                       |
+| -------------- | ------ | ---------------------------------------------- |
+| Docker Desktop | Latest | https://www.docker.com/products/docker-desktop |
+| Python         | 3.8+   | https://www.python.org/downloads               |
+| Git (opsional) | Latest | https://git-scm.com                            |
+
+### Python Dependencies
+
+```
+bleak==0.21.1
+paho-mqtt==1.6.1
+```
+
+---
 
 ## 🏗️ Arsitektur
 
 ```
-┌─────────────────┐
-│  Coospo BLE HR  │ (Sensor di Windows Host)
-└────────┬────────┘
-         │ BLE
+┌──────────────────┐
+│  Coospo BLE HR   │  (Sensor fisik)
+└────────┬─────────┘
+         │ Bluetooth Low Energy
          ▼
-┌─────────────────┐
-│ coospo_gateway  │ (Python + Bleak di Host)
-│     .py         │
-└────────┬────────┘
-         │ MQTT Publish
-         │ gym/u1/hr
+┌──────────────────┐
+│ coospo_gateway   │  Python (jalan di Windows host)
+│     .py          │  - Scan & connect BLE
+└────────┬─────────┘  - Parse BPM data
+         │ MQTT publish → gym/u1/hr
          ▼
-┌─────────────────┐
-│  MQTT Broker    │ (Docker: eclipse-mosquitto)
-│   Port 1883     │
-└────────┬────────┘
-         │ MQTT Subscribe
-         ▼
-┌─────────────────┐
-│   API Server    │ (Docker: Node.js + Express + Socket.IO)
-│   Port 3001     │
-└────────┬────────┘
-         │ Socket.IO
-         │ WebSocket
-         ▼
-┌─────────────────┐
-│  Web Dashboard  │ (Docker: Nginx + Static HTML)
-│   Port 8080     │
-└─────────────────┘
+┌──────────────────────────────────────────────────┐
+│                  DOCKER COMPOSE                   │
+│                                                   │
+│  ┌─────────────┐   ┌─────────────┐               │
+│  │ MQTT Broker │   │  InfluxDB   │               │
+│  │ :1883       │   │  :8086      │               │
+│  └──────┬──────┘   └──────▲──────┘               │
+│         │ subscribe        │ write                │
+│         ▼                  │                      │
+│  ┌──────────────────────────────┐                 │
+│  │       API Server             │                 │
+│  │  Node.js + Express           │                 │
+│  │  + Socket.IO + MQTT client   │                 │
+│  │  :3001                       │                 │
+│  └──────────────┬───────────────┘                 │
+│                 │ WebSocket                        │
+│                 ▼                                  │
+│  ┌──────────────────────────────┐                 │
+│  │       Web Dashboard          │                 │
+│  │  Nginx + Static HTML/JS      │                 │
+│  │  :8080                       │                 │
+│  └──────────────────────────────┘                 │
+└──────────────────────────────────────────────────┘
 ```
 
-## 📋 Requirements
+---
 
-### Host (Windows)
+## 🚀 Setup & Installation
 
-- Python 3.8+
-- Docker Desktop
-- Coospo BLE Heart Rate Sensor (H6/H808S/dll)
-- Bluetooth adapter
-
-### Docker Services
-
-- MQTT Broker (eclipse-mosquitto)
-- API Server (Node.js)
-- Web Frontend (Nginx)
-
-## 🚀 Quick Start
-
-### Quick Start (Windows)
-
-```bash
-# Install Python dependencies
-pip install -r requirements.txt
-
-# Start all services
-start.bat
-
-# Run gateway with Coospo sensor
-python coospo_gateway.py
-```
-
-### Manual Start
-
-### 1. Install Python Dependencies
+### Step 1 — Install Python Dependencies
 
 ```bash
 pip install -r requirements.txt
 ```
 
-### 2. Start Docker Services
+### Step 2 — Start Docker Services
 
 ```bash
 docker-compose up -d
 ```
 
-Tunggu sampai semua services running:
+Tunggu ±15 detik sampai semua services ready, terutama InfluxDB.
 
-- MQTT Broker: `localhost:1883`
-- API Server: `localhost:3001`
-- Web Dashboard: `localhost:8080`
-
-### 3. Check Services
+### Step 3 — Verify Services Running
 
 ```bash
-# Check running containers
 docker-compose ps
-
-# Check API health
-curl http://localhost:3001/health
-```
-
-### 4. Run Coospo Gateway
-
-Pastikan Coospo sensor sudah ON dan dalam mode pairing.
-
-```bash
-python coospo_gateway.py
 ```
 
 Output yang diharapkan:
 
 ```
-🔍 Scanning for Coospo BLE devices...
-✓ Found Coospo device: Coospo H6 (XX:XX:XX:XX:XX:XX)
-🔗 Connecting to XX:XX:XX:XX:XX:XX...
-✓ Connected to Coospo device!
-✓ Connected to MQTT broker at 127.0.0.1:1883
-✓ Subscribed to heart rate notifications
-📊 Monitoring heart rate... (Press Ctrl+C to stop)
-📡 Published: BPM=72 to gym/u1/hr
-📡 Published: BPM=75 to gym/u1/hr
+NAME           STATUS          PORTS
+gym-influxdb   Up              0.0.0.0:8086->8086/tcp
+gym-mqtt       Up              0.0.0.0:1883->1883/tcp
+gym-api        Up              0.0.0.0:3001->3001/tcp
+gym-web        Up              0.0.0.0:8080->80/tcp
 ```
 
-### 5. Open Web Dashboard
+### Step 4 — Connect Sensor Coospo
 
-📡 Published: BPM=72 to gym/u1/hr
-📡 Published: BPM=75 to gym/u1/hr
+Pastikan sensor ON (LED berkedip), lalu:
 
-````
+```bash
+python coospo_gateway.py
+```
 
-### 5. Open Web Dashboard
+### Step 5 — Buka Dashboard
 
-Buka browser: **http://localhost:8080**
+| Dashboard           | URL                   |
+| ------------------- | --------------------- |
+| Web Monitor         | http://localhost:8080 |
+| InfluxDB (Database) | http://localhost:8086 |
 
-Anda akan melihat:
+---
 
-- ✅ Real-time BPM display (angka besar)
-- ✅ Status ONLINE/OFFLINE
-- ✅ Grafik heart rate history
-- ✅ Form workout event (exercise, set, reps)
-- ✅ Event log
+## 🌐 Services & Ports
 
-## 🎯 Fitur
+| Service       | Port | Akses                 | Keterangan              |
+| ------------- | ---- | --------------------- | ----------------------- |
+| Web Dashboard | 8080 | http://localhost:8080 | UI monitoring real-time |
+| API Server    | 3001 | http://localhost:3001 | REST API + Socket.IO    |
+| InfluxDB      | 8086 | http://localhost:8086 | Database + Dashboard    |
+| MQTT Broker   | 1883 | localhost:1883        | Message broker          |
 
-### Real-time Heart Rate Monitoring
+---
 
-- BPM ditampilkan real-time tanpa refresh
-- Animasi heartbeat saat online
-- Grafik history 30 data points terakhir
+## ✨ Fitur Lengkap
+
+### 1. Real-time Heart Rate Monitoring
+
+- BPM ditampilkan real-time tanpa refresh halaman
+- Update setiap detik dari sensor
+- Animasi heartbeat saat sensor online
 - Auto-detect offline jika tidak ada data > 5 detik
+- Status badge ONLINE / OFFLINE
 
-### Workout Event Tracking
+### 2. Heart Rate Chart
 
-- Input: Member ID, Exercise, Set, Reps
-- Tombol "Post Set" untuk submit event
-- Tombol "Rep +1" untuk increment reps
+- Grafik line chart real-time
+- Menampilkan 30 data points terakhir
+- Average BPM calculation otomatis
+- Warna merah sesuai tema medical
+
+### 3. Status Cards (4 cards)
+
+- Heart Rate — BPM real-time
+- Member ID — Info member aktif
+- Current Set — Set counter workout
+- Reps — Reps counter
+
+### 4. Workout Event Logging
+
+- Form input: Member ID, Exercise, Set, Reps
+- Tombol "Post Set" — submit event ke API
+- Tombol "Rep +1" — increment reps cepat
 - Auto-increment set setelah post
-- Event log menampilkan 10 event terakhir
-- Setiap event include HR saat itu (jika online)
+- HR otomatis tercatat saat submit
 
-### API Endpoints
+### 5. Activity Log
 
-#### POST /api/event
+- Menampilkan 10 event terakhir
+- Timestamp, exercise, set, reps, HR
+- Update real-time via Socket.IO
 
-Submit workout event ke server.
+### 6. Database (InfluxDB)
 
-**Request:**
+- Semua data HR tersimpan otomatis real-time
+- Semua workout events tersimpan
+- Data persistent (tidak hilang saat restart)
+- Built-in dashboard untuk visualisasi
+- Query historical data kapan saja
+- Export data ke CSV
+
+### 7. InfluxDB Dashboard
+
+- Buat custom charts & graphs
+- Gauge untuk current BPM
+- Line chart untuk HR history
+- Table untuk workout events
+- Pie chart untuk HR zones
+- Auto-refresh setiap 10 detik
+- Alert untuk HR abnormal
+
+### 8. REST API Endpoints
+
+| Method | Endpoint                | Keterangan           |
+| ------ | ----------------------- | -------------------- |
+| GET    | /health                 | Health check         |
+| POST   | /api/event              | Submit workout event |
+| GET    | /api/history/:memberId  | HR history           |
+| GET    | /api/stats/:memberId    | Statistik HR         |
+| GET    | /api/workouts/:memberId | Workout history      |
+
+### 9. BLE Gateway (Python)
+
+- Auto-scan Coospo device
+- Auto-connect saat device ditemukan
+- Parse BLE Heart Rate characteristic (0x2A37)
+- Publish ke MQTT setiap detik
+- Topic: `gym/{memberId}/hr`
+
+---
+
+## 📊 Data Format
+
+### MQTT Payload (Heart Rate)
+
+```json
+{
+  "memberId": "u1",
+  "bpm": 84,
+  "ts": 1710000000
+}
+```
+
+### Workout Event Payload
 
 ```json
 {
@@ -172,221 +232,203 @@ Submit workout event ke server.
   "hr": 120,
   "ts": 1710000000
 }
-````
-
-**Response:**
-
-```json
-{
-  "success": true,
-  "event": {
-    "memberId": "u1",
-    "exercise": "Bench Press",
-    "set": 1,
-    "reps": 10,
-    "hr": 120,
-    "ts": 1710000000,
-    "receivedAt": "2024-03-10T10:00:00.000Z"
-  }
-}
 ```
 
-**Validasi:**
+---
 
-- `memberId` dan `exercise` wajib
-- `set` dan `reps` harus integer
-- `hr` dan `ts` opsional
+## �️ Database (InfluxDB)
 
-#### GET /health
+### Login
 
-Health check endpoint.
-
-**Response:**
-
-```json
-{
-  "status": "ok",
-  "mqtt": "connected",
-  "activeMembers": 1
-}
+```
+URL      : http://localhost:8086
+Username : admin
+Password : adminpassword
+Org      : gym
+Bucket   : heart_rate
+Token    : my-super-secret-auth-token
 ```
 
-## 🔧 Configuration
+### Query Data via API
 
-### MQTT Topics
+```bash
+# HR history 1 jam terakhir
+curl "http://localhost:3001/api/history/u1?hours=1"
 
-- Pattern: `gym/{memberId}/hr`
-- Default: `gym/u1/hr`
-- Payload:
-  ```json
-  {
-    "memberId": "u1",
-    "bpm": 84,
-    "ts": 1710000000
-  }
-  ```
+# Statistik 24 jam
+curl "http://localhost:3001/api/stats/u1?hours=24"
 
-### Environment Variables
+# Workout history 7 hari
+curl "http://localhost:3001/api/workouts/u1?days=7"
+```
 
-Edit `docker-compose.yml` untuk mengubah konfigurasi:
+### Flux Query (di InfluxDB UI)
+
+```flux
+// Lihat semua HR data
+from(bucket: "heart_rate")
+  |> range(start: -1h)
+  |> filter(fn: (r) => r["_measurement"] == "heart_rate")
+  |> filter(fn: (r) => r["_field"] == "bpm")
+```
+
+---
+
+## 🔧 Konfigurasi
+
+### Ganti Member ID
+
+Edit `coospo_gateway.py`:
+
+```python
+MEMBER_ID = "u1"  # ganti sesuai kebutuhan
+```
+
+### Ganti Port
+
+Edit `docker-compose.yml`:
+
+```yaml
+ports:
+  - "8080:80" # Web
+  - "3001:3001" # API
+  - "8086:8086" # InfluxDB
+  - "1883:1883" # MQTT
+```
+
+### Ganti InfluxDB Credentials
+
+Edit `docker-compose.yml` bagian `influxdb`:
 
 ```yaml
 environment:
-  - MQTT_BROKER=mqtt://mqtt:1883
-  - PORT=3001
+  - DOCKER_INFLUXDB_INIT_USERNAME=admin
+  - DOCKER_INFLUXDB_INIT_PASSWORD=adminpassword
+  - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=my-super-secret-auth-token
 ```
 
-### Member ID
+Dan update bagian `api`:
 
-Untuk mengubah member ID default, edit `coospo_gateway.py`:
-
-```python
-MEMBER_ID = "u1"  # Ganti dengan ID member lain
+```yaml
+environment:
+  - INFLUXDB_TOKEN=my-super-secret-auth-token
 ```
 
-## 🐛 Troubleshooting
+---
 
-### Coospo tidak terdeteksi
-
-1. Pastikan sensor ON dan dalam pairing mode
-2. Check Bluetooth di Windows Settings
-3. Coba scan manual:
-   ```python
-   python -c "import asyncio; from bleak import BleakScanner; asyncio.run(BleakScanner.discover())"
-   ```
-4. Jika device name berbeda, edit `coospo_gateway.py` di fungsi `find_coospo_device()`
-
-### MQTT connection failed
-
-1. Check MQTT broker running:
-   ```bash
-   docker-compose logs mqtt
-   ```
-2. Test MQTT connection:
-   ```bash
-   # Install mosquitto-clients
-   mosquitto_sub -h localhost -p 1883 -t "gym/#" -v
-   ```
-
-### Web tidak update real-time
-
-1. Check API logs:
-   ```bash
-   docker-compose logs api
-   ```
-2. Open browser console (F12) untuk lihat Socket.IO connection
-3. Check CORS settings di `api/index.js`
-
-### Docker build error
+## 🛑 Stop & Start
 
 ```bash
-# Rebuild containers
+# Start semua services
+docker-compose up -d
+
+# Stop semua services
 docker-compose down
-docker-compose build --no-cache
+
+# Restart service tertentu
+docker-compose restart api
+
+# Lihat logs
+docker-compose logs -f api
+docker-compose logs -f influxdb
+```
+
+---
+
+## � Troubleshooting
+
+### Sensor tidak terdeteksi
+
+1. Pastikan sensor ON (LED berkedip)
+2. Pastikan Bluetooth Windows aktif
+3. Coba scan manual:
+   ```bash
+   python -c "import asyncio; from bleak import BleakScanner; asyncio.run(BleakScanner.discover())"
+   ```
+
+### MQTT connection refused
+
+```bash
+# Restart MQTT broker
+docker-compose down
 docker-compose up -d
 ```
 
-## 📊 Testing
-
-### Test API Event
+### Web tidak bisa dibuka
 
 ```bash
-curl -X POST http://localhost:3001/api/event \
-  -H "Content-Type: application/json" \
-  -d '{"memberId":"u1","exercise":"Bench Press","set":1,"reps":10,"hr":120,"ts":1710000000}'
+# Force recreate web container
+docker-compose up -d --force-recreate web
 ```
 
-## 🛑 Stop Services
-
-### Quick Stop (Windows)
+### InfluxDB tidak menyimpan data
 
 ```bash
-stop.bat
+# Check API logs
+docker-compose logs api | grep -i influx
+
+# Check health
+curl http://localhost:3001/health
 ```
 
-### Manual Stop
+---
 
-```bash
-# Stop gateway/simulator
-Ctrl+C
-
-# Stop Docker services
-docker-compose down
-```
-
-## 📁 Project Structure
+## 📁 Struktur Project
 
 ```
-gym-hr-monitor/
+fitsense-hr/
 ├── docker-compose.yml       # Docker orchestration
 ├── mosquitto.conf           # MQTT broker config
-├── coospo_gateway.py        # BLE to MQTT gateway (run on host)
-├── test_mqtt_simulator.py   # Simulator untuk testing tanpa sensor
+├── coospo_gateway.py        # BLE → MQTT gateway
 ├── requirements.txt         # Python dependencies
-├── start.bat                # Quick start script (Windows)
-├── stop.bat                 # Quick stop script (Windows)
-├── README.md                # This file
+├── start.bat                # Quick start Windows
+├── stop.bat                 # Quick stop Windows
+│
 ├── api/
 │   ├── Dockerfile
 │   ├── package.json
-│   └── index.js             # Express + Socket.IO + MQTT client
+│   └── index.js             # Express + Socket.IO + MQTT + InfluxDB
+│
 └── web/
     ├── Dockerfile
     ├── nginx.conf
-    └── index.html           # Frontend dashboard
+    └── index.html           # FitSense Dashboard UI
 ```
 
-## 🔐 Security Notes
+---
 
-Untuk production:
+## 📚 Dokumentasi Tambahan
 
+| File                        | Isi                           |
+| --------------------------- | ----------------------------- |
+| INFLUXDB_DASHBOARD_GUIDE.md | Cara setup dashboard InfluxDB |
+| QUICK_START_DATABASE.md     | Quick start database          |
+| QUICK_REFERENCE.md          | Command reference             |
+| TROUBLESHOOTING.md          | Troubleshooting lengkap       |
+| ARCHITECTURE.md             | Arsitektur sistem             |
+
+---
+
+## 🔐 Security (Production)
+
+- Ganti default InfluxDB password & token
 - Enable MQTT authentication
-- Add SSL/TLS untuk MQTT dan API
-- Implement proper CORS policy
-- Add rate limiting
-- Use environment variables untuk secrets
-- Add database untuk persistent storage
+- Gunakan HTTPS
+- Setup firewall rules
+- Batasi CORS ke domain tertentu
 
-## � Complete Documentation
+---
 
-| Document                                     | Description                       |
-| -------------------------------------------- | --------------------------------- |
-| [README.md](README.md)                       | Main documentation (you are here) |
-| [PROJECT_SUMMARY.md](PROJECT_SUMMARY.md)     | Project overview & summary        |
-| [API_DOCUMENTATION.md](API_DOCUMENTATION.md) | Complete API reference            |
-| [ARCHITECTURE.md](ARCHITECTURE.md)           | System architecture & data flow   |
-| [DEPLOYMENT.md](DEPLOYMENT.md)               | Production deployment guide       |
-| [TESTING.md](TESTING.md)                     | Testing guide & test cases        |
-| [TROUBLESHOOTING.md](TROUBLESHOOTING.md)     | Detailed troubleshooting          |
-| [QUICK_REFERENCE.md](QUICK_REFERENCE.md)     | Quick reference card              |
+## � Estimasi Resource
 
-## 📝 License
-
-MIT License - Free for personal and commercial use.
-
-See [LICENSE](LICENSE) file for details.
-
-## 🤝 Contributing
-
-Contributions are welcome! Please:
-
-1. Fork the repository
-2. Create feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit changes (`git commit -m 'Add amazing feature'`)
-4. Push to branch (`git push origin feature/amazing-feature`)
-5. Open Pull Request
-
-## 📊 Project Stats
-
-- **Total Files:** 22
-- **Total Size:** ~113 KB
-- **Documentation:** 8 comprehensive guides
-- **Docker Services:** 3 (MQTT, API, Web)
-- **Languages:** Python, JavaScript, HTML/CSS
-- **Status:** ✅ Production Ready
+| Komponen    | CPU       | RAM        | Storage/hari |
+| ----------- | --------- | ---------- | ------------ |
+| MQTT Broker | < 1%      | 50MB       | -            |
+| API Server  | < 5%      | 100MB      | -            |
+| InfluxDB    | < 10%     | 300MB      | ~8MB/member  |
+| Web (Nginx) | < 1%      | 30MB       | -            |
+| **Total**   | **< 20%** | **~500MB** | **~8MB**     |
 
 ---
 
 **Happy Monitoring! 💪❤️**
-
-Made with ❤️ for gym enthusiasts and fitness tracking
