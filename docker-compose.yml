@@ -42,6 +42,7 @@ services:
       - INFLUXDB_TOKEN=my-super-secret-auth-token
       - INFLUXDB_ORG=gym
       - INFLUXDB_BUCKET=heart_rate
+      - MOBILE_API_KEY=fitsense-mobile-2024
     depends_on:
       - mqtt
       - influxdb
